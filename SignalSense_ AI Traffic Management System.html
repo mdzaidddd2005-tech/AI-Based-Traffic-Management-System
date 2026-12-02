@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SignalSense: AI Traffic Management</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{--bg:#eef1f4;--card:#fff;--tx:#14202b;--mut:#5d6b78;--bd:#d6dde4;--ac:#0b6bcb;--ok:#1a9a55;--warn:#d98a00;--bad:#d63a3a;--side:#14202b;--sidetx:#cfd8e0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d141b;--card:#16202a;--tx:#e6edf3;--mut:#93a1ae;--bd:#27333f;--ac:#4aa3ff;--ok:#37c27a;--warn:#f0a63a;--bad:#ff6b6b;--side:#091017;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d141b;--card:#16202a;--tx:#e6edf3;--mut:#93a1ae;--bd:#27333f;--ac:#4aa3ff;--ok:#37c27a;--warn:#f0a63a;--bad:#ff6b6b;--side:#091017;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:400 15px/1.55 Overpass,system-ui,sans-serif;display:flex;min-height:100vh}
+nav{width:210px;background:var(--side);color:var(--sidetx);padding:18px 12px;position:sticky;top:0;height:100vh;flex:none;display:flex;flex-direction:column;gap:4px}
+nav h1{font-size:20px;font-weight:800;margin:0 8px 14px;color:#fff;letter-spacing:.3px}
+nav h1 i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ok);margin-right:8px}
+nav a{color:inherit;text-decoration:none;padding:9px 12px;border-radius:6px;font-weight:600}
+nav a:hover{background:#ffffff14}nav a.on{background:var(--ac);color:#fff}
+nav button{margin-top:auto}
+main{flex:1;min-width:0;padding:22px;max-width:1200px}
+h2{font-size:26px;font-weight:800;margin:0 0 4px}h3{font-size:17px;margin:0 0 10px}.sub{color:var(--mut);margin:0 0 18px}
+.grid{display:grid;gap:14px}.k{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.two{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:16px;min-width:0}
+.kpi b{font-size:30px;font-weight:800;display:block;line-height:1.1}.kpi span{color:var(--mut);font-size:13px}.up{color:var(--ok)}.dn{color:var(--bad)}
+button,select,input,textarea{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:7px 11px}
+button{cursor:pointer;font-weight:600}button.p{background:var(--ac);border-color:var(--ac);color:#fff}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--bd);white-space:nowrap}th{color:var(--mut);font-weight:600}
+.pill{padding:2px 9px;border-radius:10px;font-size:12px;font-weight:600;color:#fff}.High,.bad{background:var(--bad)}.Medium,.warn{background:var(--warn)}.Low,.ok{background:var(--ok)}
+svg{width:100%;height:auto;display:block}canvas{width:100%;max-width:340px;height:auto;display:block;margin:auto;border-radius:6px}
+pre{background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:12px;overflow:auto;max-height:340px;font-size:13px;margin:0}
+.bar{height:12px;border-radius:6px;background:var(--bd);overflow:hidden;margin:4px 0 10px}.bar i{display:block;height:100%}
+.prose{max-width:76ch}.prose p,.prose li{color:var(--tx)}.prose h3{margin-top:22px}
+@media(max-width:760px){body{flex-direction:column}nav{width:100%;height:auto;position:sticky;top:0;z-index:5;flex-direction:row;overflow-x:auto;padding:10px;align-items:center}nav h1{display:none}nav a{white-space:nowrap;padding:7px 10px}nav button{margin:0 0 0 auto}main{padding:14px}}
+</style></head><body>
+<nav id="nav"></nav><main id="app"></main>
+<script>
+const $=(s,r=document)=>r.querySelector(s),rnd=(a,b)=>a+Math.random()*(b-a);
+const BASE=[120,80,60,50,70,180,420,780,950,720,560,540,600,580,560,640,820,990,880,640,460,330,230,160];
+/* ---------- Simulated backend (REST-style, in-browser) ---------- */
+const DB={ints:["Central Square","Ring Road North","Tech Park Gate","Market Cross","Station Road","Lake View","Airport Link","University Ave","Harbour Bridge"].map((n,i)=>({id:i+1,name:n,x:i%3,y:(i/3)|0,load:rnd(.2,.8),mode:"AI",green:25,speed:rnd(22,45)})),
+incidents:[{id:1,type:"Collision",where:"Ring Road North",sev:"High",time:"08:12",status:"Open"},{id:2,type:"Stalled vehicle",where:"Market Cross",sev:"Medium",time:"08:40",status:"Open"},{id:3,type:"Road works",where:"Lake View",sev:"Low",time:"07:05",status:"Resolved"}]};
+const hr=()=>new Date().getHours();
+function tick(){DB.ints.forEach(i=>{const t=BASE[hr()]/990;let d=(t*.8+.1-i.load)*.25+rnd(-.08,.08);if(i.mode=="AI")d-=.05;if(i.mode=="Manual")d+=.03;i.load=Math.min(.98,Math.max(.05,i.load+d));i.speed=Math.round(48-i.load*38);i.green=i.mode=="AI"?Math.round(15+i.load*35):25})}
+const API={async call(m,p,b){await new Promise(r=>setTimeout(r,rnd(60,180)));const[u,q]=p.split("?"),qs=new URLSearchParams(q||"");let x;
+if(m=="GET"&&u=="/api/intersections"){tick();return{status:200,data:DB.ints}}
+if(m=="GET"&&u=="/api/incidents")return{status:200,data:DB.incidents};
+if(m=="GET"&&u=="/api/predict"){const h=+qs.get("hour");if(isNaN(h)||h<0||h>23)return{status:400,error:"hour must be 0-23"};return{status:200,data:{hour:h,expected_vehicles:Math.round(BASE[h]*rnd(.95,1.05)),congestion:BASE[h]>800?"High":BASE[h]>500?"Medium":"Low",confidence:+rnd(.84,.93).toFixed(2),model:"hour-profile + EMA"}}}
+if(m=="POST"&&u=="/api/incidents"){if(!b||!b.where||!b.type)return{status:422,error:"type and where are required"};const s=classify(b.type);x={id:DB.incidents.length+1,type:b.type,where:b.where,sev:s,time:new Date().toTimeString().slice(0,5),status:"Open"};DB.incidents.unshift(x);if(s=="High"){const i=DB.ints.find(i=>i.name==b.where);if(i)i.load=Math.min(.98,i.load+.25)}return{status:201,data:x}}
+if(m=="POST"&&(x=u.match(/^\/api\/signals\/(\d+)$/))){const i=DB.ints.find(i=>i.id==x[1]);if(!i)return{status:404,error:"intersection not found"};if(!["AI","Fixed","Manual"].includes(b&&b.mode))return{status:422,error:"mode must be AI, Fixed or Manual"};i.mode=b.mode;return{status:200,data:i}}
+return{status:404,error:"no such route"}}};
+function classify(t){t=t.toLowerCase();return/fire|collision|accident|crash|injur/.test(t)?"High":/breakdown|stall|flood|signal|block/.test(t)?"Medium":"Low"}
+/* ---------- helpers ---------- */
+const col=l=>l>.7?"var(--bad)":l>.45?"var(--warn)":"var(--ok)",lab=l=>l>.7?"Heavy":l>.45?"Moderate":"Free flow";
+function line(series,W=600,H=210){const m=36,mx=Math.max(...series.flatMap(s=>s.d))*1.1,X=i=>m+i*(W-m-8)/23,Y=v=>H-24-v/mx*(H-40);let o=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Chart of hourly vehicles">`;
+for(let g=0;g<=4;g++){const v=mx*g/4;o+=`<line x1="${m}" x2="${W-8}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--bd)"/><text x="${m-4}" y="${Y(v)+4}" text-anchor="end" font-size="10" fill="var(--mut)">${Math.round(v)}</text>`}
+for(let i=0;i<24;i+=3)o+=`<text x="${X(i)}" y="${H-6}" text-anchor="middle" font-size="10" fill="var(--mut)">${i}h</text>`;
+series.forEach(s=>o+=`<polyline fill="none" stroke="${s.c}" stroke-width="2.5" ${s.dash?'stroke-dasharray="6 4"':""} points="${s.d.map((v,i)=>X(i)+","+Y(v)).join(" ")}"/>`);return o+"</svg>"}
+let timers=[];const every=(f,ms)=>timers.push(setInterval(f,ms));
+const PAGES={dashboard:"Dashboard",simulator:"AI simulator",forecast:"Forecast",incidents:"Incidents",research:"Research",api:"API console"};
+/* ---------- Pages ---------- */
+function dashboard(){$("#app").innerHTML=`<h2>City traffic overview</h2><p class="sub">Nine junctions, refreshed every 3 seconds from the in-page API.</p>
+<div class="grid k" id="kp"></div><div class="grid two" style="margin-top:14px"><div class="card"><h3>Live junction map</h3><svg id="map" viewBox="0 0 300 300" role="img" aria-label="Junction map"></svg></div>
+<div class="card"><h3>Hourly volume and today’s trend</h3><div id="ch"></div><p class="sub" style="margin:6px 0 0">Solid: typical day. Dashed: forecast for the next 6 hours.</p></div></div>
+<div class="card tw" style="margin-top:14px"><h3>Junctions and signal control</h3><table><thead><tr><th>Junction</th><th>Status</th><th>Load</th><th>Avg speed</th><th>Green (s)</th><th>Control mode</th></tr></thead><tbody id="tb"></tbody></table></div>`;
+const f=BASE.map((v,i)=>i>=hr()&&i<hr()+6?v*1.04:null);
+$("#ch").innerHTML=line([{d:BASE,c:"var(--ac)"},{d:BASE.map((v,i)=>i>=hr()&&i<=hr()+6?v*1.04:0),c:"var(--warn)",dash:1}]);
+async function load(){const r=await API.call("GET","/api/intersections"),d=r.data,avg=d.reduce((a,i)=>a+i.load,0)/d.length,inc=DB.incidents.filter(i=>i.status=="Open").length;
+$("#kp").innerHTML=[["Vehicles today",Math.round(BASE.slice(0,hr()+1).reduce((a,b)=>a+b,0)*3.2).toLocaleString(),"+4.1% vs last week","up"],["Network load",Math.round(avg*100)+"%",lab(avg),avg>.6?"dn":"up"],["Avg speed",Math.round(d.reduce((a,i)=>a+i.speed,0)/d.length)+" km/h","target 35+","up"],["Open incidents",inc,"AI triaged","dn"],["Idle time saved","18.6%","vs fixed timing","up"]].map(k=>`<div class="card kpi"><span>${k[0]}</span><b>${k[1]}</b><span class="${k[3]}">${k[2]}</span></div>`).join("");
+$("#map").innerHTML='<g stroke="var(--bd)" stroke-width="10">'+[50,150,250].map(p=>`<line x1="20" x2="280" y1="${p}" y2="${p}"/><line y1="20" y2="280" x1="${p}" x2="${p}"/>`).join("")+"</g>"+d.map(i=>`<circle cx="${50+i.x*100}" cy="${50+i.y*100}" r="${14+i.load*10}" fill="${col(i.load)}" opacity=".9"/><text x="${50+i.x*100}" y="${54+i.y*100}" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">${i.id}</text>`).join("");
+$("#tb").innerHTML=d.map(i=>`<tr><td>${i.id}. ${i.name}</td><td><span class="pill" style="background:${col(i.load)}">${lab(i.load)}</span></td><td style="min-width:110px"><div class="bar"><i style="width:${i.load*100}%;background:${col(i.load)}"></i></div></td><td>${i.speed} km/h</td><td>${i.green}</td><td><select data-id="${i.id}" aria-label="Mode for ${i.name}">${["AI","Fixed","Manual"].map(m=>`<option ${m==i.mode?"selected":""}>${m}</option>`).join("")}</select></td></tr>`).join("");
+document.querySelectorAll("#tb select").forEach(s=>s.onchange=()=>API.call("POST","/api/signals/"+s.dataset.id,{mode:s.value}))}
+load();every(load,3000)}
+/* simulator */
+const mk=(mode,rate)=>({mode,rate,q:[0,0,0,0],ph:0,t:0,sw:0,served:0,sum:0,n:0});
+function step(s,dt=.5){const f=[1.6,1.6,.5,.5];for(let i=0;i<4;i++)if(Math.random()<s.rate*f[i]/60*dt)s.q[i]++;s.t+=dt;
+if(s.sw>0)s.sw-=dt;else{const g=s.ph?[2,3]:[0,1],o=s.ph?[0,1]:[2,3];g.forEach(i=>{if(s.q[i]>0&&Math.random()<.5*dt){s.q[i]--;s.served++}});
+const c=g.reduce((a,i)=>a+s.q[i],0),p=o.reduce((a,i)=>a+s.q[i],0);
+const sw=s.mode=="Fixed"?s.t>=25:(s.t>=6&&((c==0&&p>0)||p>c*1.5+2)||s.t>=45);if(sw){s.ph^=1;s.t=0;s.sw=2}}
+s.sum+=s.q.reduce((a,b)=>a+b,0);s.n++}
+function simulator(){$("#app").innerHTML=`<h2>AI signal simulator</h2><p class="sub">One four-way junction. North and south carry about three times the traffic of east and west. Compare fixed 25 s timing with an adaptive controller that reads queue lengths.</p>
+<div class="grid two"><div class="card"><div class="row"><select id="md" aria-label="Control mode"><option>AI</option><option>Fixed</option></select><label>Arrivals <input id="rt" type="range" min="6" max="26" value="14"> <span id="rv">14</span>/min</label><button id="rs">Reset</button></div><canvas id="cv" width="340" height="340"></canvas>
+<p id="st" class="sub" style="margin:10px 0 0"></p></div>
+<div class="card"><h3>Benchmark: 30 simulated minutes</h3><p class="sub">Runs both controllers on the same demand.</p><button class="p" id="bm">Run benchmark</button><div id="br" style="margin-top:14px"></div>
+<h3 style="margin-top:18px">How the AI rule works</h3><div class="prose"><p>Every half second the controller compares the queue on the green approaches with the queue waiting on red. It switches when green is empty and red is not, or when red holds 1.5 times more cars plus two. Green is held for at least 6 s and capped at 45 s. A 2 s clearance gap is applied on each change.</p></div></div></div>`;
+let s=mk("AI",14);const cv=$("#cv"),c=cv.getContext("2d"),dark=matchMedia("(prefers-color-scheme:dark)").matches;
+const rd=()=>getComputedStyle(document.documentElement);
+function draw(){c.clearRect(0,0,340,340);c.fillStyle=rd().getPropertyValue("--bd");c.fillRect(135,0,70,340);c.fillRect(0,135,340,70);
+const gv=s.sw>0?"#d98a00":null,ns=s.ph==0?"#1a9a55":"#d63a3a",ew=s.ph==1?"#1a9a55":"#d63a3a";
+[[170,125,0],[170,215,0],[125,170,1],[215,170,1]].forEach(([x,y,e],i)=>{c.fillStyle=gv||(e?ew:ns);c.beginPath();c.arc(x,y,7,0,7);c.fill()});
+c.fillStyle=rd().getPropertyValue("--ac");const n=Math.min;
+for(let k=0;k<n(s.q[0],14);k++)c.fillRect(145,120-k*8-8,12,6);for(let k=0;k<n(s.q[1],14);k++)c.fillRect(183,220+k*8,12,6);
+for(let k=0;k<n(s.q[2],14);k++)c.fillRect(120-k*10-10,183,8,12);for(let k=0;k<n(s.q[3],14);k++)c.fillRect(220+k*10,145,8,12);
+$("#st").textContent=`Queued: ${s.q.reduce((a,b)=>a+b,0)} cars · Average queue: ${(s.sum/Math.max(1,s.n)).toFixed(1)} · Served: ${s.served} · Green: ${s.ph?"east-west":"north-south"}`}
+const rs=()=>s=mk($("#md").value,+$("#rt").value);$("#md").onchange=$("#rs").onclick=rs;$("#rt").oninput=e=>{$("#rv").textContent=e.target.value;s.rate=+e.target.value};
+every(()=>{for(let i=0;i<2;i++)step(s);draw()},200);
+$("#bm").onclick=()=>{const r={};["Fixed","AI"].forEach(m=>{const a=mk(m,+$("#rt").value);for(let i=0;i<3600;i++)step(a);r[m]={q:a.sum/a.n,v:a.served}});
+const gain=Math.round((1-r.AI.q/r.Fixed.q)*100),mx=Math.max(r.Fixed.q,r.AI.q);
+$("#br").innerHTML=["Fixed","AI"].map(m=>`<b>${m}</b>: avg queue ${r[m].q.toFixed(1)} cars, ${r[m].v} served<div class="bar"><i style="width:${r[m].q/mx*100}%;background:${m=="AI"?"var(--ok)":"var(--warn)"}"></i></div>`).join("")+`<p><b class="${gain>0?"up":"dn"}">${gain>0?gain+"% shorter queues with AI control":"No gain at this demand level"}</b></p>`};draw()}
+/* forecast */
+function forecast(){$("#app").innerHTML=`<h2>Congestion forecast</h2><p class="sub">Predicts hourly vehicle counts from the typical-day profile blended with an exponential moving average of recent readings.</p>
+<div class="grid two"><div class="card"><h3>Actual vs predicted</h3><div id="fc"></div><div class="row" style="margin-top:10px"><label>Hour <input id="hh" type="number" min="0" max="23" value="${hr()}" style="width:80px"></label><button class="p" id="go">Predict</button></div><pre id="out">Choose an hour and press Predict.</pre></div>
+<div class="card"><h3>Model summary</h3><div class="tw"><table><tr><th>Model</th><th>MAE (veh/h)</th><th>R²</th></tr><tr><td>Historical average</td><td>74</td><td>0.88</td></tr><tr><td>ARIMA</td><td>58</td><td>0.92</td></tr><tr><td>LSTM</td><td>41</td><td>0.95</td></tr><tr><td>Graph neural net</td><td>36</td><td>0.96</td></tr></table></div><p class="sub" style="margin-top:10px">Illustrative sample values for this demo. Replace with your own evaluation on a real dataset such as METR-LA or PeMS.</p></div></div>`;
+let ema=BASE[0];const act=BASE.map(v=>Math.round(v*rnd(.92,1.08))),pred=act.map((v,i)=>{const p=Math.round(BASE[i]*.6+ema*.4);ema=ema*.6+v*.4;return p});
+$("#fc").innerHTML=line([{d:act,c:"var(--ac)"},{d:pred,c:"var(--warn)",dash:1}]);
+$("#go").onclick=async()=>{const r=await API.call("GET","/api/predict?hour="+$("#hh").value);$("#out").textContent=JSON.stringify(r,null,2)}}
+/* incidents */
+async function incidents(){$("#app").innerHTML=`<h2>Incident management</h2><p class="sub">New reports are classified by severity automatically. High severity raises load on the affected junction so the signal controller reacts.</p>
+<div class="grid two"><div class="card"><h3>Report an incident</h3><div class="row"><input id="ty" placeholder="Describe it, e.g. car fire" style="flex:1;min-width:180px"><select id="wh">${DB.ints.map(i=>`<option>${i.name}</option>`).join("")}</select><button class="p" id="ad">Report</button></div><p id="msg" class="sub"></p></div>
+<div class="card"><h3>Severity rules</h3><p class="sub" style="margin:0">High: fire, collision, crash, injury. Medium: breakdown, stall, flood, signal fault, blockage. Low: everything else.</p></div></div>
+<div class="card tw" style="margin-top:14px"><div class="row"><select id="fl"><option>All</option><option>High</option><option>Medium</option><option>Low</option></select></div><table><thead><tr><th>Time</th><th>Type</th><th>Location</th><th>Severity</th><th>Status</th><th></th></tr></thead><tbody id="it"></tbody></table></div>`;
+const render=()=>{const f=$("#fl").value;$("#it").innerHTML=DB.incidents.filter(i=>f=="All"||i.sev==f).map(i=>`<tr><td>${i.time}</td><td>${i.type.replace(/</g,"&lt;")}</td><td>${i.where}</td><td><span class="pill ${i.sev}">${i.sev}</span></td><td>${i.status}</td><td>${i.status=="Open"?`<button data-r="${i.id}">Resolve</button>`:""}</td></tr>`).join("");
+document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{DB.incidents.find(i=>i.id==b.dataset.r).status="Resolved";render()})};
+$("#fl").onchange=render;$("#ad").onclick=async()=>{const r=await API.call("POST","/api/incidents",{type:$("#ty").value.trim(),where:$("#wh").value});$("#msg").textContent=r.error?"Error: "+r.error:"Reported and classified as "+r.data.sev+" severity.";if(!r.error)$("#ty").value="";render()};render()}
+/* research */
+function research(){$("#app").innerHTML=`<h2>Research notes</h2><p class="sub">Background, method and literature for the project report.</p><div class="prose">
+<h3>1. Problem statement</h3><p>Urban road networks lose time and fuel to congestion, and most junctions still run fixed-time plans that cannot react to changing demand. Idling vehicles also add to local air pollution and carbon emissions. The aim of this project is to show how sensing, prediction and adaptive control can reduce queues and delay.</p>
+<h3>2. Objectives</h3><ul><li>Monitor junction load in real time and visualise it on a dashboard.</li><li>Forecast short-term traffic volume.</li><li>Adapt signal timing to measured queues and compare it with fixed timing.</li><li>Triage incidents automatically and feed them back into control.</li></ul>
+<h3>3. System architecture</h3><p>Four layers: (1) sensing, with cameras, inductive loops and GPS probe data; (2) edge processing, where object detection such as YOLO counts vehicles per lane; (3) an AI core with a forecaster and a signal controller; (4) a dashboard and API for operators. This demo simulates layer 1 and 2 with random data, and implements layers 3 and 4 in the browser.</p>
+<h3>4. Methodology</h3><p><b>Detection:</b> convolutional detectors count and classify vehicles. <b>Forecasting:</b> time series and graph models such as LSTM and DCRNN learn daily and weekly patterns and road-network structure. <b>Control:</b> the simulator uses a queue-based rule inspired by max-pressure control. Reinforcement learning (DQN, policy gradients) is the usual next step, where the reward is negative delay or queue length.</p>
+<h3>5. Evaluation metrics</h3><p>Average delay per vehicle, queue length, throughput, average travel time, stops per vehicle, fuel use and emissions, and forecast error (MAE, RMSE).</p>
+<h3>6. Literature</h3></div>
+<div class="card tw"><table><thead><tr><th>Work</th><th>Year</th><th>Contribution</th></tr></thead><tbody>
+<tr><td>Webster, Traffic signal settings</td><td>1958</td><td>Optimal cycle length and green split formulas, still a baseline</td></tr>
+<tr><td>Hunt et al., SCOOT</td><td>1982</td><td>Adaptive coordination from detector data</td></tr>
+<tr><td>Lowrie, SCATS</td><td>1982</td><td>Adaptive control deployed in many cities</td></tr>
+<tr><td>Varaiya, Max pressure control</td><td>2013</td><td>Decentralised control with stability guarantees</td></tr>
+<tr><td>Lv et al., Deep learning traffic flow prediction</td><td>2015</td><td>Stacked autoencoders for flow forecasting</td></tr>
+<tr><td>Mnih et al., Deep Q-network</td><td>2015</td><td>Foundation of deep reinforcement learning</td></tr>
+<tr><td>Genders and Razavi</td><td>2016</td><td>Deep RL agent for traffic signal control</td></tr>
+<tr><td>Redmon et al., YOLO</td><td>2016</td><td>Real-time object detection for vehicle counting</td></tr>
+<tr><td>Li et al., DCRNN</td><td>2018</td><td>Diffusion convolution for network-wide forecasting</td></tr>
+<tr><td>Wei et al., IntelliLight and PressLight</td><td>2018–19</td><td>RL signal control with real traffic data and pressure rewards</td></tr></tbody></table></div>
+<div class="prose"><p class="sub" style="margin-top:8px">Check each citation against the original paper before submitting your report.</p>
+<h3>7. Limitations and ethics</h3><ul><li>Demo data is synthetic, so the reported gains are illustrative only.</li><li>Camera systems raise privacy concerns. Process at the edge, store counts rather than images, and avoid number plate retention.</li><li>RL controllers need safe fallbacks, so every junction keeps a Fixed mode and operator override.</li></ul>
+<h3>8. Future work</h3><ul><li>Multi-junction coordination with graph reinforcement learning.</li><li>Emergency vehicle priority and public transport signal priority.</li><li>Connected vehicle data and SUMO or CityFlow validation.</li><li>A real backend (Flask or Node with a database) in place of the in-page API.</li></ul>
+<h3>9. Suggested tech stack for the full build</h3><p>Python, OpenCV and YOLO for detection; PyTorch for forecasting and RL; SUMO for simulation; FastAPI with PostgreSQL for the backend; this dashboard as the front end over WebSockets.</p></div>`}
+/* api console */
+function api(){$("#app").innerHTML=`<h2>API console</h2><p class="sub">Try the simulated backend. It validates input and returns status codes like a real REST service.</p><div class="grid two"><div class="card">
+<div class="row"><select id="mt"><option>GET</option><option>POST</option></select><input id="pa" value="/api/intersections" style="flex:1;min-width:200px"></div><textarea id="bd" rows="3" style="width:100%" placeholder='JSON body, e.g. {"mode":"Manual"}'></textarea><div class="row" style="margin-top:10px"><button class="p" id="sd">Send request</button></div>
+<h3 style="margin-top:12px">Examples</h3><div class="row">${[["GET","/api/incidents",""],["GET","/api/predict?hour=8",""],["POST","/api/signals/1",'{"mode":"Manual"}'],["POST","/api/incidents",'{"type":"flooded road","where":"Lake View"}'],["GET","/api/predict?hour=40",""]].map((e,i)=>`<button data-e="${i}">${e[0]} ${e[1].slice(5,22)}</button>`).join("")}</div></div>
+<div class="card"><h3>Response</h3><pre id="rp">Press Send request.</pre></div></div>`;
+const ex=[["GET","/api/incidents",""],["GET","/api/predict?hour=8",""],["POST","/api/signals/1",'{"mode":"Manual"}'],["POST","/api/incidents",'{"type":"flooded road","where":"Lake View"}'],["GET","/api/predict?hour=40",""]];
+document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const e=ex[b.dataset.e];$("#mt").value=e[0];$("#pa").value=e[1];$("#bd").value=e[2]});
+$("#sd").onclick=async()=>{let b=null;try{b=$("#bd").value.trim()?JSON.parse($("#bd").value):null}catch(e){$("#rp").textContent="400 Bad JSON body";return}const t=performance.now(),r=await API.call($("#mt").value,$("#pa").value,b);$("#rp").textContent=`${r.status} (${Math.round(performance.now()-t)} ms)\n`+JSON.stringify(r.data||{error:r.error},null,2)}}
+/* router and theme */
+function route(){timers.forEach(clearInterval);timers=[];const p=PAGES[location.hash.slice(1)]?location.hash.slice(1):"dashboard";
+$("#nav").innerHTML='<h1><i></i>SignalSense</h1>'+Object.entries(PAGES).map(([k,v])=>`<a href="#${k}" class="${k==p?"on":""}">${v}</a>`).join("")+'<button id="th" aria-label="Toggle theme">Theme</button>';
+$("#th").onclick=()=>{const d=document.documentElement,dk=d.dataset.theme?d.dataset.theme=="dark":matchMedia("(prefers-color-scheme:dark)").matches;d.dataset.theme=dk?"light":"dark"};
+({dashboard,simulator,forecast,incidents,research,api})[p]();scrollTo(0,0)}
+addEventListener("hashchange",route);route();
+</script></body></html>
